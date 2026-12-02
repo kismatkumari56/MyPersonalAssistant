@@ -300,6 +300,11 @@ STRINGS = {
         "fork_tooltip": "Fork new conversation from this point",
         "fork_success_title": "Conversation Forked",
         "fork_success_msg": "Created new forked conversation: {title}",
+        # Agent & Sandboxed Tools
+        "tool_card_title": "Tool Execution",
+        "tool_status_success": "Success",
+        "tool_status_error": "Error",
+        "tool_btn_details": "Details",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, I got an empty response. Please try again.",
         "error_invalid_response": "Ollama returned an invalid response. Please try again.",
@@ -601,6 +606,11 @@ STRINGS = {
         "fork_tooltip": "Yahan se nayi chat fork karein",
         "fork_success_title": "Chat Fork Ho Gayi",
         "fork_success_msg": "Nayi forked chat ban gayi: {title}",
+        # Agent & Sandboxed Tools
+        "tool_card_title": "Tool Chalaya Gaya",
+        "tool_status_success": "Safal",
+        "tool_status_error": "Truti",
+        "tool_btn_details": "Jankari",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, mujhe empty response mila. Ek baar phir try karo.",
         "error_invalid_response": "Ollama se sahi jawab nahi mila. Ek baar phir try karo.",

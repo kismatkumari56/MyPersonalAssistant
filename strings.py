@@ -300,6 +300,11 @@ STRINGS = {
         "fork_tooltip": "Fork new conversation from this point",
         "fork_success_title": "Conversation Forked",
         "fork_success_msg": "Created new forked conversation: {title}",
+        # Extensions
+        "ext_btn": "⚡ Extensions",
+        "extensions_dialog_title": "Extensions Manager",
+        "extensions_header": "⚡ Local Extensions & Slash Commands",
+        "extensions_subhead": "Extend JUGNU with safe, offline productivity utilities and custom slash commands.",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, I got an empty response. Please try again.",
         "error_invalid_response": "Ollama returned an invalid response. Please try again.",
@@ -601,6 +606,11 @@ STRINGS = {
         "fork_tooltip": "Yahan se nayi chat fork karein",
         "fork_success_title": "Chat Fork Ho Gayi",
         "fork_success_msg": "Nayi forked chat ban gayi: {title}",
+        # Extensions
+        "ext_btn": "⚡ Extensions",
+        "extensions_dialog_title": "Extensions Manager",
+        "extensions_header": "⚡ Local Extensions aur Slash Commands",
+        "extensions_subhead": "JUGNU ko safe aur offline productivity utilities se extend karein.",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, mujhe empty response mila. Ek baar phir try karo.",
         "error_invalid_response": "Ollama se sahi jawab nahi mila. Ek baar phir try karo.",

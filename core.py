@@ -29,6 +29,7 @@ from analytics import InferenceMetrics, parse_ollama_metrics
 MODEL = "llama3.2:3b"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_TAGS_URL = OLLAMA_URL.rsplit("/", 1)[0] + "/tags"
+OLLAMA_SHOW_URL = OLLAMA_URL.rsplit("/", 1)[0] + "/show"
 HISTORY_LIMIT = 10  # how many recent messages are sent to the model
 
 # ---------------- CLOCK ----------------
@@ -285,6 +286,60 @@ def list_local_models(timeout: int = 3) -> list[str]:
     except Exception:
         pass
     return [MODEL, "mistral:latest", "qwen2.5:3b", "phi3:latest"]
+
+
+def inspect_ollama_models(timeout: int = 3) -> dict:
+    """Query Ollama /api/tags for reachability and installed model metadata."""
+    try:
+        res = requests.get(OLLAMA_TAGS_URL, timeout=timeout)
+        res.raise_for_status()
+        raw_models = res.json().get("models", [])
+        parsed = []
+        for item in raw_models:
+            if not isinstance(item, dict) or not item.get("name"):
+                continue
+            details = item.get("details") or {}
+            size_bytes = int(item.get("size") or 0)
+            parsed.append({
+                "name": item["name"],
+                "size_bytes": size_bytes,
+                "size_gb": round(size_bytes / (1024 ** 3), 2) if size_bytes else 0.0,
+                "parameter_size": details.get("parameter_size", "unknown"),
+                "quantization_level": details.get("quantization_level", "unknown"),
+                "family": details.get("family", "unknown"),
+                "modified_at": item.get("modified_at", ""),
+            })
+        return {"reachable": True, "models": parsed, "error": None}
+    except requests.Timeout:
+        return {"reachable": False, "models": [], "error": ERROR_TIMEOUT}
+    except requests.ConnectionError:
+        return {"reachable": False, "models": [], "error": ERROR_CONNECTION}
+    except Exception as exc:
+        return {"reachable": False, "models": [], "error": str(exc)}
+
+
+def show_ollama_model(model_name: str, timeout: int = 3) -> dict:
+    """Query Ollama /api/show for model parameters and context metadata."""
+    try:
+        res = requests.post(OLLAMA_SHOW_URL, json={"name": model_name}, timeout=timeout)
+        res.raise_for_status()
+        data = res.json()
+        details = data.get("details") or {}
+        model_info = data.get("model_info") or {}
+        ctx_len = next(
+            (v for k, v in model_info.items() if isinstance(k, str) and k.endswith(".context_length")),
+            None,
+        )
+        return {
+            "name": model_name,
+            "parameter_size": details.get("parameter_size", "unknown"),
+            "quantization_level": details.get("quantization_level", "unknown"),
+            "family": details.get("family", "unknown"),
+            "context_length": ctx_len,
+            "error": None,
+        }
+    except Exception as exc:
+        return {"name": model_name, "error": str(exc)}
 
 
 def stream_chat(messages, *, model=None, timeout=120, keep_alive=None, options=None):

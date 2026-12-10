@@ -18,6 +18,7 @@ jugnu_personas.json
 prompts_library.json
 workflows.json
 snippets.json
+diagnostics_benchmarks.json
 backups/
 jugnu_memory.json
 jugnu_tasks.json

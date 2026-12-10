@@ -43,6 +43,8 @@ from workflow_runner import WorkflowManager
 from workflow_dialog import WorkflowPipelineDialog
 from snippet_shelf import SnippetShelfManager
 from snippet_dialog import SnippetShelfDialog
+from diagnostics import DiagnosticsManager
+from diagnostics_dialog import DiagnosticsDialog
 
 APP_TITLE = "JUGNU | Just an Unusually Genius Neural Utility"
 HISTORY_FILE = "jugnu_history.json"
@@ -507,6 +509,8 @@ class JugnuApp:
         self.workflow_win = None
         self.snippet_shelf = SnippetShelfManager()
         self.snippet_win = None
+        self.diagnostics_manager = DiagnosticsManager()
+        self.diagnostics_win = None
 
         self.build_ui()
         self.bind_hotkeys()
@@ -531,6 +535,194 @@ class JugnuApp:
         self.workflow_btn.configure(text=self.t("workflow_btn"))
         self.snippets_btn.configure(text=self.t("snippets_btn"))
         self.arena_btn.configure(text=self.t("arena_btn"))
+        self.diagnostics_btn.configure(text=self.t("diag_btn"))
+        self.root.after(250, self.warm_up)
+        self.poll_speech()
+        self.poll_stt()
+        self.poll_vault()
+        if self.vault.is_vault_enabled() and self.vault.is_locked:
+            self.root.after(350, self.open_unlock_vault_dialog)
+
+    def load_history(self):
+        """Load valid, non-empty conversations from the history file or vault."""
+        try:
+            if getattr(self, "vault", None) and self.vault.is_vault_enabled():
+                if self.vault.is_locked or not self.vault.current_passphrase:
+                    return []
+                data = self.vault.load_chats()
+            else:
+                with open(HISTORY_FILE, "r", encoding="utf-8") as history_file:
+                    data = json.load(history_file)
+
+            if not isinstance(data, list):
+                return []
+
+            valid_chats = []
+            seen_ids = set()
+
+            for chat in data:
+                if not isinstance(chat, dict):
+                    continue
+
+                chat_id = chat.get("id")
+                messages = chat.get("messages")
+
+                if not isinstance(chat_id, str) or not chat_id.strip():
+                    continue
+                if chat_id in seen_ids:
+                    continue
+                if not isinstance(messages, list):
+                    continue
+
+                valid_messages = []
+                for message in messages:
+                    if not isinstance(message, dict):
+                        continue
+
+                    role = message.get("role")
+                    content = message.get("content")
+
+                    if role not in ("user", "assistant"):
+                        continue
+                    if not isinstance(content, str) or not content.strip():
+                        continue
+
+                    msg_dict = {
+                        "role": role,
+                        "content": content
+                    }
+                    time_val = message.get("time")
+                    if isinstance(time_val, str) and time_val.strip():
+                        msg_dict["time"] = time_val.strip()
+                    if role == "assistant" and message.get("is_error") is True:
+                        msg_dict["is_error"] = True
+
+                    valid_messages.append(msg_dict)
+
+                # Empty conversations should never appear in saved history.
+                if not valid_messages:
+                    continue
+
+                chat["messages"] = valid_messages
+                title = chat.get("title")
+                chat["title"] = title.strip() if isinstance(title, str) and title.strip() else "New Chat"
+
+                valid_chats.append(chat)
+                seen_ids.add(chat_id)
+
+            return valid_chats
+
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            return []
+
+    def save_history(self):
+        """Save non-empty conversations atomically to avoid partial JSON files."""
+        saved_chats = [
+            chat for chat in self.chats
+            if isinstance(chat, dict)
+            and isinstance(chat.get("messages"), list)
+            and any(
+                isinstance(message, dict)
+                and message.get("role") in ("user", "assistant")
+                and isinstance(message.get("content"), str)
+                and message["content"].strip()
+                for message in chat["messages"]
+            )
+        ]
+
+        if getattr(self, "vault", None) and self.vault.is_vault_enabled():
+            if not self.vault.is_locked and self.vault.current_passphrase:
+                try:
+                    self.vault.save_chats(saved_chats)
+                except Exception as error:
+                    self.set_status("status_save_error", error=error)
+            return
+
+        history_path = os.path.abspath(HISTORY_FILE)
+        history_dir = os.path.dirname(history_path)
+        temp_path = None
+
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=history_dir,
+                suffix=".tmp",
+                delete=False
+            ) as temp_file:
+                temp_path = temp_file.name
+                json.dump(saved_chats, temp_file, ensure_ascii=False, indent=2)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+
+            # The temporary file is in the same directory, so replacement is atomic.
+            os.replace(temp_path, history_path)
+            temp_path = None
+
+        except (OSError, TypeError, ValueError) as error:
+            self.set_status("status_save_error", error=error)
+
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+
+    def load_settings(self):
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+
+            if not isinstance(data, dict):
+                return True
+
+            return bool(data.get("dark_mode", True))
+
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            return True
+
+    def load_voice_setting(self):
+        # Voice output is off by default; the choice is remembered between launches.
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                return bool(json.load(f).get("voice_enabled", False))
+        except (FileNotFoundError, json.JSONDecodeError, OSError, AttributeError):
+            return False
+
+    def load_voice_prefs(self):
+        # Speed, volume and voice choice. Anything missing or damaged falls back to the defaults.
+        rate, volume, voice_id = DEFAULT_RATE, DEFAULT_VOLUME, None
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            saved_rate = data.get("voice_rate")
+            saved_volume = data.get("voice_volume")
+            saved_voice = data.get("voice_id")
+            if isinstance(saved_rate, (int, float)) and not isinstance(saved_rate, bool):
+                rate = int(clamp(saved_rate, RATE_MIN, RATE_MAX))
+            if isinstance(saved_volume, (int, float)) and not isinstance(saved_volume, bool):
+                volume = float(clamp(saved_volume, 0.0, 1.0))
+            if isinstance(saved_voice, str) and saved_voice:
+                voice_id = saved_voice
+        except (FileNotFoundError, json.JSONDecodeError, OSError, AttributeError):
+            pass
+        return rate, volume, voice_id
+
+    def load_language_setting(self):
+        # English by default; an unknown or damaged value also falls back to English.
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                return normalize_language(json.load(f).get("language"))
+        except (FileNotFoundError, json.JSONDecodeError, OSError, AttributeError):
+            return normalize_language(None)
+
+    def load_privacy_setting(self):
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                return PIIGuard.normalize_mode(json.load(f).get("privacy_mode"))
+        except (FileNotFoundError, json.JSONDecodeError, OSError, AttributeError):
+            return DEFAULT_GUARD_MODE
 
     def load_privacy_setting(self):
         try:
@@ -659,6 +851,9 @@ class JugnuApp:
         self.arena_btn = Button(self.sidebar, command=self.open_arena_dialog,
                                 relief="flat", pady=10)
         self.arena_btn.pack(fill="x", padx=12, pady=(0, 8))
+        self.diagnostics_btn = Button(self.sidebar, command=self.open_diagnostics_dialog,
+                                      relief="flat", pady=10)
+        self.diagnostics_btn.pack(fill="x", padx=12, pady=(0, 8))
         self.language_btn = Button(self.sidebar, command=self.toggle_language,
                                       relief="flat", pady=10)
         self.language_btn.pack(fill="x", padx=12, pady=(0, 8))
@@ -2111,6 +2306,8 @@ class JugnuWindow(QMainWindow):
                                     selectbackground=c["accent"], selectforeground="white")
         for btn in [self.new_btn, self.theme_btn, self.voice_btn, self.language_btn,
                     self.voice_settings_btn, self.persona_studio_btn, self.prompts_btn,
+                    self.workflow_btn, self.snippets_btn, self.vault_btn, self.arena_btn,
+                    self.diagnostics_btn]:
                     self.workflow_btn, self.snippets_btn, self.vault_btn, self.arena_btn]:
                     self.workflow_btn, self.vault_btn, self.arena_btn]:
                     self.vault_btn, self.arena_btn]:
@@ -2621,6 +2818,8 @@ class JugnuWindow(QMainWindow):
         self.root.bind("<Control-Shift-W>", lambda _e: self.open_workflow_dialog())
         self.root.bind("<Control-Shift-s>", lambda _e: self.open_snippet_shelf())
         self.root.bind("<Control-Shift-S>", lambda _e: self.open_snippet_shelf())
+        self.root.bind("<Control-Shift-d>", lambda _e: self.open_diagnostics_dialog())
+        self.root.bind("<Control-Shift-D>", lambda _e: self.open_diagnostics_dialog())
 
     def mic_button_text(self):
         if self.stt.is_listening:
@@ -2786,6 +2985,7 @@ class JugnuWindow(QMainWindow):
         self.workflow_btn.configure(text=self.t("workflow_btn"))
         self.snippets_btn.configure(text=self.t("snippets_btn"))
         self.arena_btn.configure(text=self.t("arena_btn"))
+        self.diagnostics_btn.configure(text=self.t("diag_btn"))
         self.update_voice_window()
         self.language_btn.configure(text=self.t("language_btn", name=self.t("language_name")))
         self.theme_btn.configure(text=self.theme_button_text())
@@ -4351,6 +4551,22 @@ class JugnuWindow(QMainWindow):
             except tk.TclError:
                 pass
         return snip
+
+    def open_diagnostics_dialog(self):
+        """Open the Offline Model Health, Latency Benchmark & Resource Profiler dialog."""
+        if getattr(self, "diagnostics_win", None) and self.diagnostics_win.winfo_exists():
+            self.diagnostics_win.lift()
+            self.diagnostics_win.focus_force()
+            return self.diagnostics_win
+
+        self.diagnostics_win = DiagnosticsDialog(
+            self.root,
+            manager=self.diagnostics_manager,
+            colors=self.colors,
+            t_fn=self.t,
+            button_cls=Button,
+        )
+        return self.diagnostics_win
 
     def clear_chat(self):
         chat = self.current_chat()

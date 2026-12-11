@@ -404,7 +404,7 @@ def test_ui_focus_search_shortcut(make_window, monkeypatch):
     assert focused == [True]
 
 
-def test_ui_export_chat_dialog(make_window, monkeypatch, tmp_path):
+def test_ui_export_chat_dialog(make_window, qtbot, monkeypatch, tmp_path):
     chat = {
         "id": "export-gui-1",
         "title": "Export GUI Test",
@@ -418,15 +418,51 @@ def test_ui_export_chat_dialog(make_window, monkeypatch, tmp_path):
 
     from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args, **kwargs: (out_file, "Markdown (*.md)"))
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *args, **kwargs: (out_file, "Markdown (*.md)")
+    )
     mock_info = MagicMock()
     monkeypatch.setattr(QMessageBox, "information", mock_info)
 
     app.export_chat_dialog("export-gui-1")
+
+    qtbot.waitUntil(lambda: mock_info.called, timeout=5000)
 
     assert os.path.exists(out_file)
     with open(out_file, "r", encoding="utf-8") as f:
         content = f.read()
         assert "Export GUI Test" in content
         assert "Hello for export" in content
-    assert mock_info.called
+
+
+def test_ui_export_chat_dialog_pdf(make_window, qtbot, monkeypatch, tmp_path):
+    chat = {
+        "id": "export-pdf-gui-1",
+        "title": "PDF GUI Export Test",
+        "messages": [
+            {"role": "user", "content": "PDF export request"},
+            {"role": "assistant", "content": "PDF export successful"},
+        ],
+    }
+    app = make_window([chat])
+    out_file = str(tmp_path / "gui_export.pdf")
+
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *args, **kwargs: (out_file, "PDF (*.pdf)")
+    )
+    mock_info = MagicMock()
+    monkeypatch.setattr(QMessageBox, "information", mock_info)
+
+    app.export_chat_dialog("export-pdf-gui-1")
+
+    qtbot.waitUntil(lambda: mock_info.called, timeout=5000)
+
+    assert os.path.exists(out_file)
+    with open(out_file, "rb") as pdf_file:
+        assert pdf_file.read(5) == b"%PDF-"

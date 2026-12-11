@@ -273,8 +273,6 @@ def list_prompts(manager: PromptLibraryManager, query: str = ""):
             print(f"      {tpl.description}")
 
 
-def use_prompt_template(manager: PromptLibraryManager, identifier: str,
-                        guard: PIIGuard = None):
 def use_prompt_template(manager: PromptLibraryManager, identifier: str):
     """Interactively fill template variables and submit rendered prompt to Ollama."""
     if not identifier.strip():

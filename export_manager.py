@@ -18,8 +18,10 @@ from pathlib import Path
 import re
 from typing import Any
 
+from exporter import ConversationExporter
 
-EXPORT_FORMATS = ("md", "html", "json", "txt")
+
+EXPORT_FORMATS = ("md", "html", "json", "txt", "pdf")
 
 
 def _validate_chat(chat: dict[str, Any]) -> dict[str, Any]:
@@ -455,9 +457,10 @@ def export_chat(
     format_name: str,
     output_path: str | Path | None = None,
     dark_mode: bool = False,
-) -> str:
+) -> str | bytes:
     """Unified dispatcher for exporting chat transcripts."""
-    fmt = format_name.lower().lstrip(".")
+    fmt = format_name.lower().strip().lstrip(".")
+
     if fmt in ("md", "markdown"):
         return export_to_markdown(chat, output_path)
     if fmt == "html":
@@ -466,4 +469,15 @@ def export_chat(
         return export_to_json(chat, output_path)
     if fmt in ("txt", "text"):
         return export_to_text(chat, output_path)
-    raise ValueError(f"Unsupported export format: {format_name}. Supported: {EXPORT_FORMATS}")
+    if fmt == "pdf":
+        exporter = ConversationExporter(
+            chat,
+            options={"theme": "dark" if dark_mode else "light"},
+        )
+        if output_path is None:
+            return exporter.to_pdf()
+        return exporter.export_to_file("pdf", str(output_path))
+
+    raise ValueError(
+        f"Unsupported export format: {format_name}. Supported: {EXPORT_FORMATS}"
+    )

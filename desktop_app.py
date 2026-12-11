@@ -2304,14 +2304,12 @@ class JugnuWindow(QMainWindow):
                                           activeforeground=c["text"], cursor="hand2")
         self.history_list.configure(bg=c["sidebar"], fg=c["text"],
                                     selectbackground=c["accent"], selectforeground="white")
-        for btn in [self.new_btn, self.theme_btn, self.voice_btn, self.language_btn,
-                    self.voice_settings_btn, self.persona_studio_btn, self.prompts_btn,
-                    self.workflow_btn, self.snippets_btn, self.vault_btn, self.arena_btn,
-                    self.diagnostics_btn]:
-                    self.workflow_btn, self.snippets_btn, self.vault_btn, self.arena_btn]:
-                    self.workflow_btn, self.vault_btn, self.arena_btn]:
-                    self.vault_btn, self.arena_btn]:
-                    self.voice_settings_btn, self.persona_studio_btn, self.vault_btn]:
+        for btn in [
+            self.new_btn, self.theme_btn, self.voice_btn, self.language_btn,
+            self.voice_settings_btn, self.persona_studio_btn, self.prompts_btn,
+            self.workflow_btn, self.snippets_btn, self.vault_btn, self.arena_btn,
+            self.diagnostics_btn
+        ]:
             btn.configure(bg=c["accent"], fg="white", activebackground=c["accent2"],
                           activeforeground="white", cursor="hand2")
         self.voice_btn.configure(text=self.voice_button_text())
@@ -3087,27 +3085,10 @@ class JugnuWindow(QMainWindow):
         chat = self.find_chat(chat_id)
         if not chat:
             return
-        c = self.colors
-        menu = tk.Menu(self.root, tearoff=0, bg=c["panel"], fg=c["text"],
-                       activebackground=c["accent"], activeforeground="white")
-        # The menu remembers the chat's id (not its row), so it acts on the chat that was clicked.
-        menu.add_command(label=self.t("chat_menu_export"),
-                         command=lambda cid=chat["id"]: self.open_export_dialog(cid))
-        menu.add_command(label="🎭  " + self.t("persona_studio_btn"),
-                         command=self.open_persona_studio)
-        menu.add_command(label="🔒  " + self.t("vault_btn"),
-                         command=self.open_vault_dialog)
-        menu.add_command(label="⚔️  " + self.t("arena_btn"),
-                         command=self.open_arena_dialog)
-        menu.add_separator()
-        menu.add_command(label=self.t("chat_menu_rename"),
-                         command=lambda cid=chat["id"]: self.rename_chat(cid))
-        menu.add_command(label=self.t("chat_menu_delete"),
-                         command=lambda cid=chat["id"]: self.delete_chat(cid))
         default_title = chat.get("title", "chat")
         clean_title = "".join(c for c in default_title if c.isalnum() or c in (" ", "_", "-")).strip() or "chat"
         default_file = os.path.join(os.path.expanduser("~"), f"{clean_title}.md")
-        filter_str = "Markdown (*.md);;HTML (*.html);;JSON (*.json);;Plain Text (*.txt)"
+        filter_str = "PDF (*.pdf);;Markdown (*.md);;HTML (*.html);;JSON (*.json);;Plain Text (*.txt)"
         file_path, selected_filter = QFileDialog.getSaveFileName(
             self,
             self.t("export_dialog_title"),
@@ -3118,7 +3099,9 @@ class JugnuWindow(QMainWindow):
             return
         ext = os.path.splitext(file_path)[1].lower().lstrip(".")
         if not ext:
-            if "html" in selected_filter.lower():
+            if "pdf" in selected_filter.lower():
+                ext = "pdf"
+            elif "html" in selected_filter.lower():
                 ext = "html"
             elif "json" in selected_filter.lower():
                 ext = "json"
@@ -3128,19 +3111,31 @@ class JugnuWindow(QMainWindow):
                 ext = "md"
             file_path = f"{file_path}.{ext}"
 
-        try:
-            export_chat(chat, ext, file_path, dark_mode=self.dark_mode)
-            QMessageBox.information(
-                self,
-                self.t("export_success_title"),
-                self.t("export_success_msg", path=file_path)
-            )
-        except Exception as error:
-            QMessageBox.warning(
-                self,
-                "Export Error",
-                self.t("export_error_msg", error=str(error))
-            )
+        dark_mode = self.dark_mode
+
+        def export_work():
+            try:
+                export_chat(chat, ext, file_path, dark_mode=dark_mode)
+                return True, file_path
+            except Exception as error:
+                return False, str(error)
+
+        def on_export_done(result):
+            success, details = result
+            if success:
+                QMessageBox.information(
+                    self,
+                    self.t("export_success_title"),
+                    self.t("export_success_msg", path=details)
+                )
+            else:
+                QMessageBox.warning(
+                    self,
+                    "Export Error",
+                    self.t("export_error_msg", error=details)
+                )
+
+        self.start_task(export_work, on_export_done)
 
     def ask_chat_title(self, initial):
         """Returns the text entered, or None if it was cancelled."""
@@ -5143,14 +5138,6 @@ class JugnuWindow(QMainWindow):
         self.busy = True
         self.send_btn.configure(state="disabled")
         self.set_status("status_thinking")
-        elif chat and chat.get("id") == self.current_id and final_text:
-            self.add_bubble("assistant", final_text, timestamp=timestamp)
-            if hasattr(self, "canvas"):
-                self.canvas.yview_moveto(1.0)
-            if getattr(self, "voice_enabled", False) and not is_error:
-                if hasattr(self, "tts"):
-                    self.tts.speak(plain_text(final_text))
-
         if hasattr(self, "refresh_history_list"):
             self.refresh_history_list()
 

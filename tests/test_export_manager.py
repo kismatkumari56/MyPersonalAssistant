@@ -87,10 +87,27 @@ def test_dispatcher_supports_aliases_and_dark_mode(sample_chat):
     assert json.loads(export_manager.export_chat(sample_chat, ".JSON"))["id"] == "chat-123"
 
 
-@pytest.mark.parametrize("format_name", ["pdf", "csv", "", "xml"])
+@pytest.mark.parametrize("format_name", ["csv", "", "xml"])
 def test_dispatcher_rejects_unsupported_format(sample_chat, format_name):
     with pytest.raises(ValueError, match="Unsupported export format"):
         export_manager.export_chat(sample_chat, format_name)
+
+
+def test_dispatcher_exports_pdf_bytes(sample_chat):
+    pdf_bytes = export_manager.export_chat(sample_chat, "pdf")
+
+    assert isinstance(pdf_bytes, bytes)
+    assert pdf_bytes.startswith(b"%PDF-")
+
+
+def test_dispatcher_exports_pdf_file(sample_chat, tmp_path):
+    output_path = tmp_path / "nested" / "conversation.pdf"
+
+    returned = export_manager.export_chat(sample_chat, "pdf", output_path)
+
+    assert returned == str(output_path)
+    assert output_path.is_file()
+    assert output_path.read_bytes().startswith(b"%PDF-")
 
 
 @pytest.mark.parametrize(

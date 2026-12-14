@@ -411,6 +411,11 @@ STRINGS = {
         "extensions_dialog_title": "Extensions Manager",
         "extensions_header": "⚡ Local Extensions & Slash Commands",
         "extensions_subhead": "Extend JUGNU with safe, offline productivity utilities and custom slash commands.",
+        # Agent & Sandboxed Tools
+        "tool_card_title": "Tool Execution",
+        "tool_status_success": "Success",
+        "tool_status_error": "Error",
+        "tool_btn_details": "Details",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, I got an empty response. Please try again.",
         "error_invalid_response": "Ollama returned an invalid response. Please try again.",
@@ -823,6 +828,11 @@ STRINGS = {
         "extensions_dialog_title": "Extensions Manager",
         "extensions_header": "⚡ Local Extensions aur Slash Commands",
         "extensions_subhead": "JUGNU ko safe aur offline productivity utilities se extend karein.",
+        # Agent & Sandboxed Tools
+        "tool_card_title": "Tool Chalaya Gaya",
+        "tool_status_success": "Safal",
+        "tool_status_error": "Truti",
+        "tool_btn_details": "Jankari",
         # Replies shown when something goes wrong
         "error_empty_reply": "Sorry, mujhe empty response mila. Ek baar phir try karo.",
         "error_invalid_response": "Ollama se sahi jawab nahi mila. Ek baar phir try karo.",

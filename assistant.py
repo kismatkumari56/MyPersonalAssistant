@@ -32,6 +32,7 @@ from context_ingest import (
     assemble_prompt_with_attachments,
     ingest_file,
 )
+from agent_tools import ToolRegistry
 from export_manager import export_chat
 from models import (
     DEFAULT_MODEL,
@@ -226,6 +227,7 @@ def show_help():
     print("16. /stats               - Show session inference performance analytics")
     print("17. /memory              - View and manage persistent user memory facts")
     print("18. /todo, /scratch, /digest - Local offline extensions & slash commands")
+    print("19. /exec, /tool         - Run sandboxed agent tools (python, files, diagnostics)")
     print("18. help                 - Show available commands")
     print("19. bye                  - Exit the assistant")
     print("\nYou can also ask any general question.")
@@ -708,6 +710,28 @@ def run_assistant(model=None, persona_name="default", initial_files=None):
             reply = get_extension_manager().handle_command(user_input, context={"messages": []})
             if reply is not None:
                 print(f"\nAssistant:\n{reply}")
+
+        # Agent tool commands
+        elif command.startswith("/exec") or command.startswith("/python"):
+            reg = ToolRegistry()
+            code = user_input.split(maxsplit=1)[1].strip() if len(user_input.split(maxsplit=1)) > 1 else ""
+            res = reg.execute_tool("python_runner", {"code": code})
+            out = res.get("output") or res.get("error") or "(no output)"
+            print(f"\n[Tool: python_runner ({res.get('duration_ms', 0):.1f}ms)]\n{out}")
+        elif command.startswith("/tool"):
+            reg = ToolRegistry()
+            parts = user_input.split(maxsplit=2)
+            t_name = parts[1].strip() if len(parts) > 1 else ""
+            t_arg = parts[2].strip() if len(parts) > 2 else "{}"
+            import json
+            try:
+                t_args = json.loads(t_arg)
+            except Exception:
+                t_args = {"raw": t_arg}
+            res = reg.execute_tool(t_name, t_args)
+            out = res.get("output") or res.get("error") or "(no output)"
+            print(f"\n[Tool: {t_name}]\n{out}")
+>>>>>>> e78e003 (feat(agent): Deterministic Multi-Turn Agentic Tool Calling, Safe AST Sandboxed Code Execution, and Interactive Tool Inspection Cards (#68))
 
         # General AI question
         else:

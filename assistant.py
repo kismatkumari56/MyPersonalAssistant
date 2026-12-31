@@ -68,6 +68,16 @@ from eval_suite import (
 )
 from scheduler import CronEvaluator, ScheduledTask, TaskStore
 from search_engine import SearchEngine
+from response_formatter import (
+    _atomic_write,
+    checklist_to_markdown,
+    export_tables,
+    extract_checklist,
+    extract_code_blocks,
+    extract_tables,
+    save_code_blocks,
+    tables_to_csv,
+)
 from usage_tracker import UsageTracker, export_usage, filter_by_date_range, format_stats_report
 from batch_processor import DEFAULT_MAX_CHARS, expand_files, export_batch_results, run_batch
 from sync_bundle import STORE_FILES, STRATEGIES, export_bundle, restore_bundle, verify_bundle
@@ -327,6 +337,7 @@ def show_help():
     print("21. /forget <id>        - Remove a memory entry")
     print("22. /graph [...]        - Manage local concept graph (/graph add|link|neighbors|path|search)")
     print("23. /clip [...]         - Manage local clipboard history (/clip add|search|pin|clear|<id>)")
+    print("24. /extract tables|checklist|code [--lang py] [--format csv|json|md] [--out <path>]")
     print("24. /stats [day|week|month] [--export csv|json] - Usage & latency dashboard")
     print("24. /batch --files a,b --template \"...\" [--out file.md|json] - Process files in batch")
     print("24. /mcp list|test|enable|disable - Manage local stdio MCP tool servers")
@@ -819,6 +830,9 @@ def run_assistant(prompt_manager: PromptLibraryManager = None, pii_guard: PIIGua
             print("\nAssistant: Goodbye! Have a great day.")
             break
 
+        # Structured Response Extractor
+        elif command == "/extract" or command.startswith("/extract "):
+            print("\n" + handle_extract_command(user_input[8:].strip(), last_answer))
         # Usage Dashboard
         elif command == "/stats" or command.startswith("/stats "):
             print("\n" + handle_stats_command(user_input[6:].strip()))
@@ -1693,6 +1707,60 @@ def run_assistant(prompt_manager: PromptLibraryManager = None, pii_guard: PIIGua
             print("\nAssistant:", answer)
 
 
+def handle_extract_command(raw_args: str, text: str) -> str:
+    """Handle `/extract tables|checklist|code [--lang py] [--format csv|json|md] [--out <path>]`."""
+    import json as _json
+    import shlex
+
+    if not text or not text.strip():
+        return "No assistant reply available to extract from yet."
+    tokens = [t.strip('"').strip("'") for t in shlex.split(raw_args, posix=os.name != "nt")]
+    if not tokens or tokens[0].lower() not in ("tables", "checklist", "code"):
+        return "Usage: /extract tables|checklist|code [--lang py] [--format csv|json|md] [--out <path>]"
+    target = tokens[0].lower()
+    lang, fmt, out_path = None, None, None
+    i = 1
+    while i < len(tokens):
+        if tokens[i] == "--lang" and i + 1 < len(tokens):
+            i += 1
+            lang = tokens[i]
+        elif tokens[i] == "--format" and i + 1 < len(tokens):
+            i += 1
+            fmt = tokens[i].lower()
+        elif tokens[i] == "--out" and i + 1 < len(tokens):
+            i += 1
+            out_path = tokens[i]
+        i += 1
+
+    if target == "tables":
+        tables = extract_tables(text)
+        if not tables:
+            return "No Markdown tables found in the last reply."
+        if out_path:
+            saved = export_tables(tables, out_path, fmt=fmt)
+            return f"Exported {len(tables)} table(s) to '{saved}'."
+        if fmt == "json":
+            return _json.dumps(tables[0] if len(tables) == 1 else tables, indent=2, ensure_ascii=False)
+        return tables_to_csv(tables).rstrip()
+
+    if target == "checklist":
+        items = extract_checklist(text)
+        if not items:
+            return "No checklist items found in the last reply."
+        md = checklist_to_markdown(items)
+        if out_path:
+            content = _json.dumps(items, indent=2, ensure_ascii=False) if fmt == "json" else md + "\n"
+            saved = _atomic_write(out_path, content)
+            return f"Exported {len(items)} checklist item(s) to '{saved}'."
+        return _json.dumps(items, indent=2, ensure_ascii=False) if fmt == "json" else md
+
+    blocks = extract_code_blocks(text, language=lang)
+    if not blocks:
+        return f"No code blocks found" + (f" for language '{lang}'." if lang else " in the last reply.")
+    if out_path:
+        saved_files = save_code_blocks(blocks, out_path)
+        return f"Saved {len(saved_files)} code block(s) to '{out_path}'."
+    return "\n\n".join(f"# {b['filename']} ({b['language']})\n{b['code']}" for b in blocks)
 def handle_stats_command(raw_args: str, tracker: UsageTracker = None, price_table=None) -> str:
     """Handle `/stats [day|week|month] [--export csv|json]` CLI command."""
     from datetime import date, timedelta

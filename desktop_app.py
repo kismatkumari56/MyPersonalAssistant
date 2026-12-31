@@ -36,6 +36,15 @@ from exporter import (
 )
 from personas import Persona, PersonaManager, BUILTIN_PERSONAS
 from vault import VaultManager
+from response_formatter import (
+    _atomic_write,
+    checklist_to_markdown,
+    extract_checklist,
+    extract_code_blocks,
+    extract_tables,
+    save_code_blocks,
+    tables_to_csv,
+)
 from sync_bundle import STORE_FILES, STRATEGIES, export_bundle, restore_bundle, verify_bundle
 from context_manager import format_context_budget, get_model_context_window, pack_context
 from arena import ArenaSession, ArenaMetric
@@ -177,6 +186,15 @@ from exporter import (
 )
 from personas import Persona, PersonaManager, BUILTIN_PERSONAS
 from vault import VaultManager
+from response_formatter import (
+    _atomic_write,
+    checklist_to_markdown,
+    extract_checklist,
+    extract_code_blocks,
+    extract_tables,
+    save_code_blocks,
+    tables_to_csv,
+)
 from sync_bundle import STORE_FILES, STRATEGIES, export_bundle, restore_bundle, verify_bundle
 from context_manager import format_context_budget, get_model_context_window, pack_context
 
@@ -5206,6 +5224,41 @@ class JugnuWindow(QMainWindow):
         win.do_vacuum = do_vacuum
         return win
 
+    def _last_assistant_text(self) -> str:
+        chat = next((c for c in self.chats if c.get("id") == self.current_id), None)
+        for msg in reversed((chat or {}).get("messages", [])):
+            if msg.get("role") == "assistant" and msg.get("content"):
+                return str(msg["content"])
+        return ""
+
+    def copy_last_table_csv(self):
+        """Copy Markdown tables from the active assistant reply as CSV."""
+        tables = extract_tables(self._last_assistant_text())
+        if not tables:
+            messagebox.showinfo("Extract Table", "No Markdown tables found in the last reply.", parent=self.root)
+            return ""
+        csv_text = tables_to_csv(tables)
+        self.root.clipboard_clear()
+        self.root.clipboard_append(csv_text)
+        return csv_text
+
+    def export_last_checklist(self, path=None):
+        """Export checklist items from the active assistant reply to Markdown."""
+        items = extract_checklist(self._last_assistant_text())
+        if not items:
+            messagebox.showinfo("Extract Checklist", "No checklist items found in the last reply.", parent=self.root)
+            return None
+        target = path or filedialog.asksaveasfilename(defaultextension=".md", filetypes=[("Markdown", "*.md")], parent=self.root)
+        return _atomic_write(target, checklist_to_markdown(items) + "\n") if target else None
+
+    def save_last_code_blocks(self, out_dir=None):
+        """Save all fenced code blocks from the active assistant reply into a folder."""
+        blocks = extract_code_blocks(self._last_assistant_text())
+        if not blocks:
+            messagebox.showinfo("Save Code Blocks", "No code blocks found in the last reply.", parent=self.root)
+            return []
+        target = out_dir or filedialog.askdirectory(parent=self.root)
+        return save_code_blocks(blocks, target) if target else []
     def open_sync_backup_wizard(self):
         """Open the Backup & Restore wizard for encrypted multi-store sync bundles."""
         c = self.colors

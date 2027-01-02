@@ -309,3 +309,70 @@ def create_plugin(ctx):
 def test_run_with_isolation_helper():
     ok, val, err = run_with_isolation(lambda x: x * 2, 21, timeout=0.5)
     assert (ok, val, err) == (True, 42, None)
+
+
+def test_http_get_blocks_file_and_non_http_schemes(tmp_path):
+    """A plugin with network permission must not read local files via file:// URLs."""
+    from plugin_loader import PluginContext
+
+    secret = tmp_path / "secret.txt"
+    secret.write_text("TOP_SECRET", encoding="utf-8")
+
+    ctx = PluginContext(
+        plugin_id="net_plugin",
+        declared_permissions=frozenset({"network"}),
+        granted_permissions=frozenset({"network"}),
+        data_dir=tmp_path / "data",
+    )
+
+    for bad_url in (
+        secret.as_uri(),
+        "file:///etc/passwd",
+        "ftp://example.com/file.txt",
+        "data:text/plain,hello",
+        "javascript:alert(1)",
+    ):
+        with pytest.raises(PermissionDeniedError):
+            ctx.http_get(bad_url)
+
+    with pytest.raises(ValueError):
+        ctx.http_get("https://example.com/has space")
+
+
+def test_http_get_enforces_response_size_cap(tmp_path, monkeypatch):
+    """Oversized HTTP responses must be rejected instead of exhausting memory."""
+    import io
+    from plugin_loader import MAX_HTTP_RESPONSE_BYTES, PluginContext
+
+    class _FakeResp:
+        def __init__(self, payload: bytes):
+            self._buf = io.BytesIO(payload)
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    ctx = PluginContext(
+        plugin_id="net_plugin",
+        declared_permissions=frozenset({"network"}),
+        granted_permissions=frozenset({"network"}),
+        data_dir=tmp_path / "data",
+    )
+
+    monkeypatch.setattr(
+        "plugin_loader.urllib.request.urlopen",
+        lambda url, timeout=5.0: _FakeResp(b"x" * (MAX_HTTP_RESPONSE_BYTES + 10)),
+    )
+    with pytest.raises(ValueError, match="maximum allowed size"):
+        ctx.http_get("https://example.com/huge")
+
+    monkeypatch.setattr(
+        "plugin_loader.urllib.request.urlopen",
+        lambda url, timeout=5.0: _FakeResp(b"hello"),
+    )
+    assert ctx.http_get("https://example.com/ok") == "hello"

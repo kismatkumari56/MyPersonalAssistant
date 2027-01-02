@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import threading
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,9 @@ MANIFEST_SCHEMA_VERSION = "1.0"
 PLUGINS_DIR_NAME = "plugins"
 PLUGINS_CONFIG_FILE = "jugnu_plugins.json"
 DEFAULT_HOOK_TIMEOUT = 2.0
+MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_HTTP_TIMEOUT = 30.0
+ALLOWED_HTTP_SCHEMES: FrozenSet[str] = frozenset({"http", "https"})
 
 KNOWN_PERMISSIONS: FrozenSet[str] = frozenset({
     "filesystem:read",
@@ -287,10 +291,24 @@ class PluginContext:
 
     def http_get(self, url: str, timeout: float = 5.0) -> str:
         self.require_permission("network")
+        clean_url = str(url or "").strip()
+        if not clean_url or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in clean_url):
+            raise ValueError("Invalid URL: empty or contains whitespace/control characters.")
+        parsed = urllib.parse.urlparse(clean_url)
+        if parsed.scheme.lower() not in ALLOWED_HTTP_SCHEMES or not parsed.netloc:
+            raise PermissionDeniedError(
+                f"Plugin '{self.plugin_id}' blocked from non-HTTP(S) URL scheme '{parsed.scheme or 'none'}'."
+            )
+        clamped_timeout = max(0.1, min(float(timeout), MAX_HTTP_TIMEOUT))
         if self._http_getter is not None:
-            return str(self._http_getter(url, timeout))
-        with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310
-            return resp.read().decode("utf-8", errors="replace")
+            return str(self._http_getter(clean_url, clamped_timeout))
+        with urllib.request.urlopen(clean_url, timeout=clamped_timeout) as resp:  # noqa: S310
+            data = resp.read(MAX_HTTP_RESPONSE_BYTES + 1)
+            if len(data) > MAX_HTTP_RESPONSE_BYTES:
+                raise ValueError(
+                    f"HTTP response exceeded maximum allowed size ({MAX_HTTP_RESPONSE_BYTES} bytes)."
+                )
+            return data.decode("utf-8", errors="replace")
 
 
 def run_with_isolation(

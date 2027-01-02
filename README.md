@@ -76,6 +76,7 @@ JUGNU has a PySide6/Qt desktop interface and an optional terminal interface that
 | `desktop_app.py` | PySide6/Qt desktop window: chat history, themes, voice controls, and application screens |
 | `assistant.py` | Terminal version: greeting, commands, and terminal-specific wording |
 | `core.py` | Shared local AI logic: Ollama configuration, clock helpers, calculator, time detection, message construction, and chat requests |
+| `jugnu_core.py` | Extended desktop application state and shared logic for history, settings, and local AI behavior |
 | `strings.py` | User-facing text in English and Hinglish |
 | `markdown_render.py` | Converts Markdown replies into styled chat text |
 | `tts.py` | Offline voice output |
@@ -98,16 +99,6 @@ JUGNU has a PySide6/Qt desktop interface and an optional terminal interface that
 | `diff_viewer.py` | Side-by-side and unified diff computation (`difflib`), selective hunk accept/reject, and patched output builder |
 | `scheduler.py` | Cron evaluator, persistent `TaskStore`, background daemon, and per-job pause/resume/snooze & upcoming timeline APIs |
 | `automation_dialog.py` | PySide6 Automation Studio with schedule builder and upcoming runs/reminder timeline view |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`) |
-| `workspace_profiles.py` | Named workspace profile manager persisted in `workspaces.json` (`default_model`, `persona_id`, `temperature`, `num_ctx`, `pinned_notes`) |
-| `diff_viewer.py` | Side-by-side and unified diff computation (`difflib`), selective hunk accept/reject, and patched output builder |
-| `scheduler.py` | Cron evaluator, persistent `TaskStore`, background daemon, and per-job pause/resume/snooze & upcoming timeline APIs |
-| `automation_dialog.py` | PySide6 Automation Studio with schedule builder and upcoming runs/reminder timeline view |
 | `macros.py` | Reusable quick-action macro builder persisted in `macros.json` with `{{clipboard}}`/`{{selection}}` substitution and JSON import/export |
 | `rag_engine.py` | Offline multi-document RAG Knowledge Base persisted in `rag_index.json` with content-hash incremental indexing, hybrid semantic + BM25 retrieval, and `[KB #N]` citations |
 | `chat_tree.py` | Non-linear conversation tree engine with lossless flat-chat migration, message forking, edit-and-fork, and sibling branch navigation |
@@ -116,38 +107,9 @@ JUGNU has a PySide6/Qt desktop interface and an optional terminal interface that
 | `memory_store.py` | Long-term user memory persistence (`memories.json`), PIIGuard filtering, conflict deduplication, and relevance/pin/recency recall |
 | `knowledge_graph.py` | Local concept & note graph persisted in `knowledge_graph.json` with cycle-safe `get_neighbors()`, `find_path()`, and `search_nodes()` |
 | `clipboard_history.py` | Bounded deduplicated local clipboard history (`clipboard_history.json`) with pinning and keyword/regex search |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`, `test_vision_ingest.py`, `test_tool_sandbox.py`, `test_memory_store.py`, `test_knowledge_graph.py`, `test_clipboard_history.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`, `test_vision_ingest.py`, `test_tool_sandbox.py`, `test_memory_store.py`, `test_knowledge_graph.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`, `test_vision_ingest.py`, `test_tool_sandbox.py`, `test_memory_store.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`, `test_vision_ingest.py`, `test_tool_sandbox.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`, `test_vision_ingest.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`, `test_chat_tree.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`, `test_rag_engine.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`, `test_web_reader.py`, `test_workspace_profiles.py`, `test_diff_viewer.py`, `test_macros.py`) |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`, `test_diagnostics.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`, `test_snippet_shelf.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`, `test_workflow_runner.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`, `test_pii_guard.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py`, `test_stt.py`, `test_exporter.py`, `test_personas.py`, `test_vault.py`, `test_arena.py`, `test_prompt_library.py`) |
-| `history_lock.py` | Stops two windows from using the same chat history |
-| `tests/` | Automated tests (`test_core.py` covers core, `test_stt.py` covers voice dictation, `test_exporter.py` covers export, `test_personas.py` covers personas, `test_vault.py` covers encrypted vault, `test_arena.py` covers arena comparison) |
-
-If something must behave the same in the window and in the terminal, it belongs in `core.py`. Wording and layout stay in the file that shows them.
-| `stt.py` | Offline speech-to-text, push-to-talk controls, and real-time waveform display |
-| `exporter.py` | Exports conversations to PDF, Markdown, HTML, and JSON |
-| `personas.py` | Persona presets, persona management, and system-prompt injection |
-| `vault.py` | Encrypted chat vault, session auto-lock, backups, integrity checks, and restore |
-| `arena.py` | Side-by-side model comparison with concurrent workers and inference metrics |
 | `history_lock.py` | Prevents concurrent desktop sessions from using the same chat history |
 | `light.qss` / `dark.qss` | PySide6/Qt themes for light and dark modes |
 | `tests/` | Automated pytest coverage for core logic, Qt UI, voice, export, personas, vault, arena, history, and other features |
-| `jugnu_core.py` | Extended desktop application state and shared logic for history, settings, and local AI behavior |
 
 If something must behave the same in the desktop and terminal interfaces, it belongs in shared core modules such as `core.py`. Interface wording and layout stay in the file that presents them.
 

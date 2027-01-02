@@ -4,4 +4,4 @@
 
 The active question is mandatory. Only complete older user/assistant turns are selected, newest first. Attachment blocks already composed into the active message share the remaining budget and may be truncated or omitted. The returned receipt lists included/omitted turns and attachment ranges. A too-large persona/question raises a recoverable `ContextTooLarge` message. The stored history is never changed. Model and persona changes recompute the package for the next request. Desktop's Ollama path uses the same packer and displays the receipt in its status line.
 
-Run `python -m pytest tests/test_context_packing.py tests/test_jugnu_core.py -q` without Ollama or a downloaded model. The upstream `desktop_app.py` is currently syntactically invalid at lines 2101 and 745 (verified against `upstream/main`), so its existing UI tests cannot collect until that separate file corruption is fixed; this contribution does not claim a desktop runtime test.
+Run `python -m pytest tests/test_context_packing.py tests/test_jugnu_core.py -q` without Ollama or a downloaded model.

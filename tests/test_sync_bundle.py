@@ -130,3 +130,55 @@ def test_cli_handle_backup_command(tmp_path):
     )
     assert "Dry-run preview" in out_dry
     assert "+0 added, ~0 updated, !0 conflicts, =1 kept" in out_dry
+
+
+def test_verify_bundle_rejects_unmanifested_and_unknown_stores(tmp_path):
+    from sync_bundle import _sha256
+
+    # Unmanifested extra store in payload
+    extra_bundle = {
+        "schema_version": SCHEMA_VERSION,
+        "manifest": {"settings": {"sha256": _sha256({"theme": "dark"}), "count": 1}},
+        "stores": {
+            "settings": {"theme": "dark"},
+            "bookmarks": [{"id": "sneaky"}],
+        },
+    }
+    p1 = str(tmp_path / "extra.jgb")
+    open(p1, "wb").write(encrypt_payload(json.dumps(extra_bundle).encode("utf-8"), "Pass1234"))
+    with pytest.raises(ValueError, match="unmanifested store"):
+        verify_bundle(p1, "Pass1234")
+
+    # Unknown store name in manifest
+    unknown_bundle = {
+        "schema_version": SCHEMA_VERSION,
+        "manifest": {"../evil": {"sha256": _sha256({}), "count": 0}},
+        "stores": {"../evil": {}},
+    }
+    p2 = str(tmp_path / "unknown.jgb")
+    open(p2, "wb").write(encrypt_payload(json.dumps(unknown_bundle).encode("utf-8"), "Pass1234"))
+    with pytest.raises(ValueError, match="unknown store"):
+        verify_bundle(p2, "Pass1234")
+
+
+def test_restore_bundle_prevalidates_local_stores_before_writing(tmp_path):
+    """A corrupt second local store must not leave the first store partially overwritten."""
+    src, dst = str(tmp_path / "src"), str(tmp_path / "dst")
+    os.makedirs(src)
+    os.makedirs(dst)
+    _write_json(src, "history", [{"id": "c1", "title": "New"}])
+    _write_json(src, "settings", {"theme": "light"})
+
+    _write_json(dst, "history", [{"id": "c1", "title": "Old"}])
+    # Corrupt local settings store
+    with open(os.path.join(dst, STORE_FILES["settings"]), "w", encoding="utf-8") as f:
+        f.write("{corrupt json")
+
+    bundle_path = str(tmp_path / "bundle.jgb")
+    export_bundle(bundle_path, "Pass1234", stores=["history", "settings"], base_dir=src)
+
+    with pytest.raises(ValueError, match="invalid JSON"):
+        restore_bundle(bundle_path, "Pass1234", stores=["history", "settings"], base_dir=dst)
+
+    # history must remain untouched because restore staged all reads before writing
+    assert _read_json(dst, "history") == [{"id": "c1", "title": "Old"}]

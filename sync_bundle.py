@@ -7,6 +7,7 @@ dry-run previews, and deterministic conflict resolution.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 from datetime import datetime, timezone
@@ -53,7 +54,10 @@ def _timestamp(item: Any) -> float:
             return float(val)
         if isinstance(val, str) and val:
             try:
-                return datetime.fromisoformat(val.replace("Z", "+00:00")).timestamp()
+                dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.timestamp()
             except ValueError:
                 continue
     return 0.0
@@ -64,9 +68,19 @@ def _atomic_write_bytes(path: str, data: bytes) -> None:
     if parent:
         os.makedirs(parent, exist_ok=True)
     tmp = f"{path}.tmp"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
 
 
 def _select_stores(stores: Optional[Iterable[str]]) -> List[str]:
@@ -202,12 +216,20 @@ def verify_bundle(bundle_path: str, passphrase: str) -> Dict[str, Any]:
     if not isinstance(manifest, dict) or not isinstance(stores, dict):
         raise ValueError("Invalid bundle structure: missing manifest or stores.")
 
+    extra_stores = sorted(set(stores.keys()) - set(manifest.keys()))
+    if extra_stores:
+        raise ValueError(
+            f"Manifest integrity error: unmanifested store(s) in payload: {', '.join(extra_stores)}."
+        )
+
     for name, meta in manifest.items():
+        if name not in STORE_FILES:
+            raise ValueError(f"Manifest integrity error: unknown store '{name}'.")
         if name not in stores:
             raise ValueError(f"Manifest integrity error: store '{name}' missing from payload.")
         expected = meta.get("sha256") if isinstance(meta, dict) else None
         actual = _sha256(stores[name])
-        if not expected or expected != actual:
+        if not isinstance(expected, str) or not expected or not hmac.compare_digest(expected, actual):
             raise ValueError(f"Checksum mismatch for store '{name}'.")
     return bundle
 
@@ -227,6 +249,7 @@ def restore_bundle(
     selected = _select_stores(stores)
     per_store: Dict[str, Dict[str, int]] = {}
     totals = {"added": 0, "updated": 0, "conflicts": 0, "kept": 0}
+    staged_writes: List[Tuple[str, bytes]] = []
 
     for name in selected:
         if name not in bundle["stores"]:
@@ -234,14 +257,24 @@ def restore_bundle(
         target = os.path.join(base_dir, STORE_FILES[name])
         local = None
         if os.path.exists(target):
-            with open(target, "r", encoding="utf-8") as f:
-                local = json.load(f)
+            try:
+                with open(target, "r", encoding="utf-8") as f:
+                    local = json.load(f)
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ValueError(
+                    f"Existing local store '{name}' ({STORE_FILES[name]}) is unreadable or invalid JSON: {exc}"
+                ) from exc
         merged, stats = _merge_store_data(local, bundle["stores"][name], strategy)
         per_store[name] = stats
         for k in totals:
             totals[k] += stats[k]
         if not dry_run:
-            _atomic_write_bytes(target, json.dumps(merged, indent=2, ensure_ascii=False).encode("utf-8"))
+            staged_writes.append(
+                (target, json.dumps(merged, indent=2, ensure_ascii=False).encode("utf-8"))
+            )
+
+    for target, payload_bytes in staged_writes:
+        _atomic_write_bytes(target, payload_bytes)
 
     return {
         "dry_run": dry_run,
